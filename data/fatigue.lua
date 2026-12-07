@@ -2,9 +2,8 @@ local d = {}
 
 d.normal = {
     { time = 150,  event = { 'extraQuestBase', .2, 'animDuration', .5 } },
-    { time = 180,  event = {'targetingFactor', 1} },
-    { time = 300, event = { 'extraQuestBase', .2, 'animDuration', .5, 'targetingFactor', 1 } },
-    { time = 420, event = { 'extraQuestBase', .2, 'animDuration', 1, 'targetingFactor', 1 } },
+    { time = 300, event = { 'extraQuestBase', .2, 'animDuration', .5 } },
+    { time = 420, event = { 'extraQuestBase', .2, 'animDuration', 1 } },
     { time = 480, event = { 'dmgTimerMul', -.1, 'animDuration', 1, 'fullHealth', -1 },                   text = "FATIGUE SETS IN_",          desc = "-2 MAX HP" },
     { time = 480.5, event = { 'fullHealth', -1}},
     { time = 540, event = { 'dmgCycle', -.5, 'dmgMul', .25 },                          text = "YOUR BODY GROWS WEAK_",     desc = "RECEIVE 25% MORE DAMAGE" },

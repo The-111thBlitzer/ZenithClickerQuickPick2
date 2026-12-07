@@ -939,11 +939,19 @@ function scene.overDraw()
             gc_setColor(.26, .26, .26)
             if GigaSpeed.isTera then
                 for p = -10, 10, 3 do
-                    gc_mDraw(TEXTS.teraspeed, 800 + (GigaSpeed.textTimer + p * .01) ^ 5 * 2600, 355, 0, 2.6)
+                    if GAME.comboZP >= 2.6 or URM then
+                        gc_mDraw(TEXTS.gigaspeed_r, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 355, 0, 2.6)
+                    else
+                        gc_mDraw(TEXTS.teraspeed, 800 + (GigaSpeed.textTimer + p * .01) ^ 5 * 2600, 355, 0, 2.6)
+                    end
                 end
             else
                 for p = -10, 10, 3 do
-                    gc_mDraw(TEXTS.gigaspeed, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 395, 0, 1.6)
+                    if GAME.comboZP >= 2.6 or URM then
+                        gc_mDraw(TEXTS.hyperspeed_r, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 395, 0, 1.6)
+                    else
+                        gc_mDraw(TEXTS.gigaspeed, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 395, 0, 1.6)
+                    end
                 end
             end
             gc_setBlendMode('alpha')
@@ -976,6 +984,11 @@ function scene.overDraw()
                 gc_mRect('fill', 800, 440 + 2, 1540 * GAME.dmgWrong*GAME.dmgMul / GAME.startingHealth, 3)
                 gc_setColor(1, 0, 0, .626)
                 gc_mRect('fill', 800, 440 + 2, 1540 * (GAME.dmgWrong + GAME.dmgWrongExtra)*GAME.dmgMul / GAME.startingHealth, 2)
+                gc_setColor(1, 0, 0, .626)
+                gc_mRect('fill', 800, 440 + 2, 1540 * GAME.dmgGarbage*GAME.dmgMul / GAME.startingHealth, 2)
+                gc_setColor(1, .26, 0, .626)
+                gc_mRect('fill', 800, 440 + 2, 1540 * (GAME.dmgWarning + GAME.dmgGarbage)*GAME.dmgMul / GAME.startingHealth, 2)
+                
             end
         else
             local onAlly = GAME.onAlly
@@ -1020,12 +1033,32 @@ function scene.overDraw()
             -- Last quest cleared
             if M.AS >= 1 then
                 local pclr = GAME.previousClear
-                local clr = GAME.Clear
+                local sclr = GAME.SpinClear
+                local lclr = GAME.LineClear
                 local s = GAME.SelectedCard
                 if not GAME.woundTrigger then
-                    gc_setColor(COLOR.L)
+                    FONT.set(26)
+                    if s == 'EX' then
+                        gc_strokePrint('full', 1, COLOR.HEX "89590BFF", COLOR.HEX "C29F68FF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'NH' then
+                        gc_strokePrint('full', 1, COLOR.HEX "FF00D4FF", COLOR.HEX "FF98E2FF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'MS' then
+                        gc_strokePrint('full', 1, COLOR.HEX "FFB400FF", COLOR.HEX "FFD572FF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'GV' then
+                        gc_strokePrint('full', 1, COLOR.HEX "FFFF00FF", COLOR.HEX "EDFF96FF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'VL' then
+                        gc_strokePrint('full', 1, COLOR.HEX "FF1500FF", COLOR.HEX "FF978DFF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'DH' then
+                        gc_strokePrint('full', 1, COLOR.HEX "47ACFFFF", COLOR.HEX "99D0FFFF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'IN' then
+                        gc_strokePrint('full', 1, COLOR.HEX "BD24FFFF", COLOR.HEX "D3AAFFFF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'AS' then
+                        gc_strokePrint('full', 1, COLOR.HEX "00FED4FF", COLOR.HEX "8AFFDEFF", sclr, 215, 275, 260, 'right')
+                    elseif s == 'DP' then
+                        gc_strokePrint('full', 1, COLOR.HEX "FF8C9DFF", COLOR.HEX "FFC0C9FF", sclr, 215, 275, 260, 'right')
+                    end
                     FONT.set(50)
-                    GC.mStr(clr, 205, 275)
+                    gc_strokePrint('full', 1, COLOR.D, COLOR.L, lclr, 205, 295, 260, 'center')
                 else
                     gc_setColor(COLOR.R)
                     FONT.set(50)

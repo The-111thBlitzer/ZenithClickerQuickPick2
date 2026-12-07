@@ -66,6 +66,8 @@ local ins, rem = table.insert, table.remove
 ---@field questFavor number Increase by floor. Higher questFavor will result in mods generated consecutively more often, in design
 ---@field questMessiness number Increase by floor. Higher questMessiness will result in mods being shuffled around more frequently. Increased further with MS and decreased with VL.
 ---@field dmgHeal number
+---@field dmgWarning number
+---@field dmgGarbage number
 ---@field dmgWrong number
 ---@field dmgMul number
 ---@field dmgWrongExtra number
@@ -764,16 +766,34 @@ function GAME.genQuest()
             end
         end
 
+        if #combo > 1 and GAME.totalQuest > 6.2 then
+            if MATH.roll(.062 + (GAME.floor * .01)) then
+                if MATH.roll(.62 + (GAME.floor * .2)) then
+                    if MATH.roll(.026 + (GAME.floor * .01)) then
+                        GAME.receiveGarbage(6)
+                    else
+                        GAME.receiveGarbage(4)
+                    end
+                else
+                    GAME.receiveGarbage(rnd(1, 2))
+                end
+            end
+        end
+
         if #combo >= 4 then
             local pwr = #combo * 2 - 7
             if TABLE.find(combo, 'DH') then pwr = pwr + 1 end
             SFX.play('garbagewindup_' .. MATH.clamp(pwr, 1, 5), 1, 0)
             GAME.showWindup(MATH.clamp(pwr, 1, 5))
 
+            if GAME.totalQuest > 10 then
+                GAME.windupGarbage(pwr)
+            end
+
             if GAME.height < 2600 then
                 GAME.questMessiness = GAME.questMessiness - ((16.2 - (GAME.height - 2600)/500) / M.MS == 1 and 5 or M.MS == 2 and 10 or 1) -- Quests become less shuffled on windups until 2600m
             else
-                GAME.questMessiness = GAME.questMessiness + (2.6 + (GAME.height - 2600) / 500) -- This is where quests become even messier every 500m starting from 2600m
+                GAME.questMessiness = GAME.questMessiness + (1.26 + (GAME.height - 2600) / 500) -- This is where quests become even messier every 500m starting from 2600m
             end
         end
 
@@ -961,8 +981,72 @@ function GAME.heal(hp)
     GAME.refreshLifeState()
 end
 
+function GAME.windupGarbage(power)
+    local flag = true
+    local x = 0
+
+    TASK.new(function()
+        while x < power do
+            x = x + 1
+            if x < power then flag = false else flag = true end
+            if x ~= power and power < 1 then
+                GAME.receiveGarbage(4 * GAME.dmgMul)
+            elseif power == 1 then
+                GAME.receiveGarbage(8 * GAME.dmgMul)
+            elseif x == power then
+                GAME.receiveGarbage(rnd(1, 6) * GAME.dmgMul)
+            end
+            repeat coroutine.yield(TASK.yieldT(.5)) until not flag end
+        end
+    )
+end
+
+---@param total number
+function GAME.receiveGarbage(total)
+
+    SFX.play(
+        total > 0 and total <= 2 and 'garbage_in_small' or
+        total > 2 and total <= 6 and 'garbage_in_medium' or
+        'garbage_in_large'
+    )
+
+    GAME.dmgWarning = GAME.dmgWarning + total
+    table.insert(GAME.dmgGarbageQueue_W, total)
+
+end
+
+function GAME.converttoGarbage(garbage)
+    GAME.dmgWarning = GAME.dmgWarning - garbage
+    GAME.dmgGarbage = GAME.dmgGarbge + garbage
+    TABLE.remove(GAME.dmgGarbageQueue_W, 1)
+    TABLE.insert(GAME.dmgGarbageQueue, garbage)
+    SFX.play(
+        garbage <= 2 and 'damage_small' or
+        garbage < 6 and 'damage_medium' or
+        'damage_large' 
+        )
+end
+
+function GAME.Garbageroll(tally)
+    local flag = true
+    TASK.new(function()
+        while tally > 0 do
+            GAME.takeDamage(1, 'garbage')
+            if (M.IN == 2 or M.AS == 2) and M.DP > 0 then GAME.takeDamage(1, 'garbage', true) end
+            tally = tally - 1
+            if tally > 0 then flag = false else flag = true end
+            GAME.dmgGarbageQueue[1] = GAME.dmgGarbageQueue[1] - 1
+            GAME.dmgGarbage = GAME.dmgGarbage - 1
+            if GAME.dmgGarbageQueue[1] == 0 then
+                table.remove(GAME.dmgGarbageQueue, 1)
+            end
+            repeat coroutine.yield(TASK.yieldT(.083)) until not flag end
+        end
+    )
+end
+
 ---@param dmg number
----@param reason 'wrong' | 'time' | 'fatigue'
+---@param reason 'wrong' | 'time' | 'fatigue' | 'garbage'
 ---@param toAlly? boolean
 function GAME.takeDamage(dmg, reason, toAlly)
     if GAME.currentTask then
@@ -981,7 +1065,7 @@ function GAME.takeDamage(dmg, reason, toAlly)
                 dmg <= 2600 and 'damage_large' or
                 'bombdetonate', .872
             )
-        elseif reason == 'fatigue' then
+        elseif reason == 'fatigue' or reason == 'garbage' then
             SFX.play('garbagerise')
         end
 
@@ -1816,9 +1900,20 @@ function GAME.refreshLifeState()
             cleardanger = true
         end
     end
+    if (M.DH == 2 or M.MS == 2 or M.AS == 2) and hp < GAME.fullHealth then
+        local diff = GAME.fullHealth - hp
+        if diff < 5 and diff >= 0 then
+            GAME.targetingFactor = GAME.targetingFactor - (.5 * diff)
+            GAME.extraQuestVar = GAME.extraQuestVar - (.026 * diff)
+        else
+            GAME.targetingFactor = GAME.targetingFactor - 2.5
+            GAME.extraQuestVar = GAME.extraQuestVar - .13
+        end
+    end
     if GAME.life <= 5 and dangerstate then
         GAME.extraQuestVar = GAME.extraQuestVar - .5
         GAME.extraQuestBase = GAME.extraQuestBase - .3
+        if not GAME.hardMode then GAME.targetingFactor = GAME.targetingFactor - 1.5 end
         dangerstate = false
     elseif newState == 'safe' and cleardanger then
         GAME.extraQuestVar = GAME.extraQuestVar + .5
@@ -2004,6 +2099,9 @@ function GAME.commit(auto)
         CD['IN'].PCstate = false
         CD['AS'].PCstate = false
         CD['DP'].PCstate = false
+        for _, C in ipairs(CD) do
+            C:spin()
+        end
     end
 
     local q1 = TABLE.sort(GAME.quests[1].combo)
@@ -2131,6 +2229,8 @@ function GAME.commit(auto)
 
         local dp = TABLE.find(hand, 'DP')
         local attack = (M.DH == 2 and M.AS < 2 and 0) or 2
+        local cancel = 0
+        local vl_cancel = 0
         local surge = 0
         local xp = 0
         local check_achv_romantic_homicide
@@ -2158,7 +2258,7 @@ function GAME.commit(auto)
                     end
                     if M.AS == 2 then 
                         attack = 0 
-                        GAME.Clear = 'VOID'  
+                        GAME.LineClear = 'VOID'  
                         if URM then
                             if GAME.chain >= 3 then
                                 SFX.play('btb_break', .8)
@@ -2168,14 +2268,14 @@ function GAME.commit(auto)
                     
                     else
                         if GAME.faultCount == 1 then 
-                            if M.AS == 1 then GAME.Clear = 'TRIPLE' end
+                            if M.AS == 1 then GAME.LineClear = 'TRIPLE' end
                             xp = xp + 2
                         elseif GAME.faultCount == 2 then 
                             GAME.incrementPrompt('clear_double')
-                            if M.AS == 1 then GAME.Clear = 'DOUBLE' end
+                            if M.AS == 1 then GAME.LineClear = 'DOUBLE' end
                             xp = xp + 1
                         else 
-                            if M.AS == 1 then GAME.Clear = 'SINGLE' end
+                            if M.AS == 1 then GAME.LineClear = 'SINGLE' end
                             if not GAME.hardMode then xp = xp + 1 end
                         end
                     end
@@ -2254,9 +2354,9 @@ function GAME.commit(auto)
                             xp = 0
                             if M.AS >= 1 then
                                 if GAME.faultCount == 2 then
-                                    GAME.Clear = GAME.SelectedCard .. 'SPIN'
+                                    GAME.SpinClear = GAME.SelectedCard .. 'SPIN'
                                 else
-                                    GAME.Clear = 'MINI ' .. GAME.SelectedCard .. 'SPIN '
+                                    GAME.SpinClear = 'MINI ' .. GAME.SelectedCard .. 'SPIN '
                                 end
                             end
                             if M.AS == 2 and GAME.chain >= 4 then
@@ -2293,13 +2393,13 @@ function GAME.commit(auto)
                                 end
                             else
                                 if M.NH < 2 or (M.NH == 2 and M.AS == 2) then
-                                    if GAME.spinCount == 1 then GAME.Clear = GAME.SelectedCard .. ' SPIN SINGLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                    elseif GAME.spinCount == 2 then GAME.Clear = GAME.SelectedCard .. ' SPIN DOUBLE' xp = 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                                    else GAME.Clear = GAME.SelectedCard .. ' SPIN TRIPLE' xp = 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                                    if GAME.spinCount == 1 then GAME.SpinClear = GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'SINGLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                    elseif GAME.spinCount == 2 then GAME.SpinClear = GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'DOUBLE' xp = 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                                    else GAME.SpinClear = GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'TRIPLE' xp = 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                                 else
-                                    if GAME.spinCount == 1 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN SINGLE' xp = 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                    elseif GAME.spinCount == 2 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN DOUBLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
-                                    else GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN TRIPLE' xp = 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                                    if GAME.spinCount == 1 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'SINGLE' xp = 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                    elseif GAME.spinCount == 2 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'DOUBLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
+                                    else GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'TRIPLE' xp = 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                                 end
                             end
                             if GAME.chain < 4 then
@@ -2328,15 +2428,15 @@ function GAME.commit(auto)
                     if not GAME.spinAttack then
                         if GAME.faultCount == 1 then
                             attack = MATH.round(2 * 1.75)
-                            GAME.Clear = 'TRIPLE'
+                            GAME.LineClear = 'TRIPLE'
                             xp = xp + 2
                         elseif GAME.faultCount == 2 then
                             attack = MATH.round(1.75)
-                            GAME.Clear = 'DOUBLE'
+                            GAME.LineClear = 'DOUBLE'
                             xp = xp + 1
                         else
                             attack = 1
-                            GAME.Clear = 'SINGLE'
+                            GAME.LineClear = 'SINGLE'
                             xp = xp + 1
                         end
                         SFX.play('clearline')
@@ -2348,16 +2448,16 @@ function GAME.commit(auto)
                                 attack = 1
                             end
                             if GAME.spinCount > 0 then
-                                if GAME.spinCount == 1 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN SINGLE' xp = 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                elseif GAME.spinCount == 2 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN DOUBLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
-                                else GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN TRIPLE' xp = 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                                if GAME.spinCount == 1 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'SINGLE' xp = 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                elseif GAME.spinCount == 2 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'DOUBLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
+                                else GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'TRIPLE' xp = 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             end
                             SFX.play('clearspin')
                         elseif GAME.faultCount >= 2 then
                             GAME.spinCount = 0
-                            GAME.Clear = GAME.SelectedCard .. ' SPIN'
+                            GAME.Spinlear = GAME.SelectedCard .. ' SPIN'
                             if M.NH == 2 then
-                                GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN'
+                                GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN'
                             end
                             SFX.play('spinend')
                             GAME.incrementPrompt('spin_no_attack')
@@ -2368,43 +2468,43 @@ function GAME.commit(auto)
                     GAME.rDH_blighted = true
                     if GAME.faultCount == 1 then
                         attack = 2
-                        GAME.Clear = 'TRIPLE'
+                        GAME.LineClear = 'TRIPLE'
                         xp = xp + 2
                     elseif GAME.faultCount == 2 then
                         attack = 1
-                        GAME.Clear = 'DOUBLE'
+                        GAME.LineClear = 'DOUBLE'
                         xp = xp + 1
                     else
-                        GAME.Clear = 'SINGLE'
+                        GAME.LineClear = 'SINGLE'
                     end
                     SFX.play('clearline')
                 else
                     attack = 0
                     if not GAME.spinAttack then
                         if GAME.faultCount == 1 then
-                            GAME.Clear = 'TRIPLE'
+                            GAME.LineClear = 'TRIPLE'
                             xp = xp + 2
                         elseif GAME.faultCount == 2 then
-                            GAME.Clear = 'DOUBLE'
+                            GAME.LineClear = 'DOUBLE'
                             xp = xp + 1
                         else
-                            GAME.Clear = 'SINGLE'
+                            GAME.LineClear = 'SINGLE'
                         end
                     else
                         if GAME.spinCount > 0 and GAME.faultCount == 1 and M.AS < 1 then
-                            if GAME.spinCount == 1 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN SINGLE' xp = 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                            elseif GAME.spinCount == 2 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN DOUBLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
-                            else GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN TRIPLE' xp = 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                            if GAME.spinCount == 1 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'SINGLE' xp = 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                            elseif GAME.spinCount == 2 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'DOUBLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
+                            else GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'TRIPLE' xp = 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         elseif GAME.spinCount > 0 and GAME.faultCount == 1 and M.AS == 1 then
                             if GAME.spinCount > 0 then
-                                if GAME.spinCount == 1 then GAME.Clear = GAME.SelectedCard .. ' SPIN SINGLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                elseif GAME.spinCount == 2 then GAME.Clear = GAME.SelectedCard .. ' SPIN DOUBLE' xp = 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
-                                else GAME.Clear = GAME.SelectedCard .. ' SPIN TRIPLE' xp = 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                                if GAME.spinCount == 1 then GAME.SpinClear = GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'SINGLE' xp = 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                elseif GAME.spinCount == 2 then GAME.SpinClear = GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'DOUBLE' xp = 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2') GAME.incrementPrompt('clear_double')
+                                else GAME.SpinClear = GAME.SelectedCard .. ' SPIN' GAME.LineClear = 'TRIPLE' xp = 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             end
                         else
-                            GAME.Clear = 'MINI-' .. GAME.SelectedCard .. ' SPIN'
+                            GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. ' SPIN'
                             if M.AS == 1 then
-                                GAME.Clear = GAME.SelectedCard .. ' SPIN'
+                                GAME.SpinClear = GAME.SelectedCard .. ' SPIN'
                             end
                         end
                         SFX.play('spinend')
@@ -2470,26 +2570,26 @@ function GAME.commit(auto)
                             elseif GAME.spinCount == 2 then xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                             else xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         elseif (M.AS >= 1 and M.NH < 2) or (M.NH == 2 and M.AS == 2) then
-                            if GAME.spinCount == 1 then GAME.Clear = GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                            elseif GAME.spinCount == 2 then GAME.Clear = GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                            else GAME.Clear = GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                            if GAME.spinCount == 1 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                            elseif GAME.spinCount == 2 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                            else GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         elseif M.AS < 1 and M.NH == 2 then
                             if GAME.spinCount == 1 then xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
                             elseif GAME.spinCount == 2 then xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                             else xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         else
-                            if GAME.spinCount == 1 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                            elseif GAME.spinCount == 2 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                            else GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                            if GAME.spinCount == 1 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                            elseif GAME.spinCount == 2 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                            else GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         end
                     else
                         attack = 0
                         SFX.play('spinend')
                         GAME.incrementPrompt('spin_no_attack')
                         if M.AS > 0 and M.NH < 2 then
-                            GAME.Clear = GAME.SelectedCard .. 'SPIN'
+                            GAME.SpinClear = GAME.SelectedCard .. 'SPIN'
                         else
-                            GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN'
+                            GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN'
                         end
                     end
                 elseif GAME.chain >= 1 and M.DH < 2 then
@@ -2498,7 +2598,7 @@ function GAME.commit(auto)
                         GAME.incrementPrompt('clear_quadchain')
                         attack = 5
                         SFX.play('clearbtb', .5)
-                        GAME.Clear = 'QUAD'
+                        GAME.LineClear = 'QUAD'
                         xp = xp + 4
                     end
                 else
@@ -2507,7 +2607,7 @@ function GAME.commit(auto)
                         GAME.incrementPrompt('clear_quadchain')
                         attack = 4
                         SFX.play('clearquad', .5)
-                        GAME.Clear = 'QUAD'
+                        GAME.LineClear = 'QUAD'
                         xp = xp + 4
                     end
                 end
@@ -2554,7 +2654,7 @@ function GAME.commit(auto)
                 if GAME.rDH_blighted and not GAME.blightTrigger then
                     if GAME.spinCount > 3 then GAME.spinCount = 3 end
                     if not GAME.spinAttack then
-                        GAME.Clear = 'QUAD'
+                        GAME.LineClear = 'QUAD'
                         attack = MATH.round(4 * 1.75)
                         xp = xp + 4
                         SFX.play('clearquad', .5)
@@ -2569,17 +2669,17 @@ function GAME.commit(auto)
                             elseif GAME.spinCount == 2 then xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                             else xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         elseif M.AS >= 1 and M.NH < 2 then
-                            if GAME.spinCount == 1 then GAME.Clear = GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                            elseif GAME.spinCount == 2 then GAME.Clear = GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                            else GAME.Clear = GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                            if GAME.spinCount == 1 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                            elseif GAME.spinCount == 2 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                            else GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         elseif M.AS < 1 and M.NH == 2 then
                             if GAME.spinCount == 1 then xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
                             elseif GAME.spinCount == 2 then xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                             else xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                         else
-                            if GAME.spinCount == 1 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                            elseif GAME.spinCount == 2 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                            else GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end 
+                            if GAME.spinCount == 1 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                            elseif GAME.spinCount == 2 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                            else GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end 
                         end
                     end
                 elseif GAME.blightTrigger and not GAME.rDH_blighted then
@@ -2592,7 +2692,7 @@ function GAME.commit(auto)
                             SFX.play('clearquad', .5)
                             GAME.incrementPrompt('clear')
                             GAME.incrementPrompt('clear_quadchain')
-                            GAME.Clear = 'QUAD'
+                            GAME.LineClear = 'QUAD'
                         else
                             GAME.nixPrompt('clear_quadchain')
                             SFX.play('clearspin', .5)
@@ -2602,41 +2702,41 @@ function GAME.commit(auto)
                                 elseif GAME.spinCount == 2 then xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                                 else xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             elseif M.AS >= 1 and M.NH < 2 then
-                                if GAME.spinCount == 1 then GAME.Clear = GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                elseif GAME.spinCount == 2 then GAME.Clear = GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                                else GAME.Clear = GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                                if GAME.spinCount == 1 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                elseif GAME.spinCount == 2 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                                else GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             elseif M.AS < 1 and M.NH == 2 then
                                 if GAME.spinCount == 1 then xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
                                 elseif GAME.spinCount == 2 then xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                                 else xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             else
-                                if GAME.spinCount == 1 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                elseif GAME.spinCount == 2 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                                else GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end 
+                                if GAME.spinCount == 1 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                elseif GAME.spinCount == 2 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                                else GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end 
                             end
                         end
                 else
                     attack = 0
                     SFX.play('clearline', .5)
                     if not GAME.spinAttack then
-                        GAME.Clear = 'QUAD'
+                        GAME.LineClear = 'QUAD'
                     else
                         if M.AS < 1 and M.NH < 2 then
                                 if GAME.spinCount == 1 then xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
                                 elseif GAME.spinCount == 2 then xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                                 else xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             elseif M.AS >= 1 and M.NH < 2 then
-                                if GAME.spinCount == 1 then GAME.Clear = GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                elseif GAME.spinCount == 2 then GAME.Clear = GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                                else GAME.Clear = GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
+                                if GAME.spinCount == 1 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                elseif GAME.spinCount == 2 then GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 4 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                                else GAME.SpinClear = GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 6 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             elseif M.AS < 1 and M.NH == 2 then
                                 if GAME.spinCount == 1 then xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
                                 elseif GAME.spinCount == 2 then xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
                                 else xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end
                             else
-                                if GAME.spinCount == 1 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
-                                elseif GAME.spinCount == 2 then GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
-                                else GAME.Clear = 'MINI-' .. GAME.SelectedCard .. 'SPIN TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end 
+                                if GAME.spinCount == 1 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'SINGLE' xp = xp + 1 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_1')
+                                elseif GAME.spinCount == 2 then GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'DOUBLE' xp = xp + 2 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_2')
+                                else GAME.SpinClear = 'MINI-' .. GAME.SelectedCard .. 'SPIN' GAME.LineClear = 'TRIPLE' xp = xp + 3 GAME.incrementPrompt('spin_'.. GAME.SelectedCard .. '_3') end 
                         end
                     end
                 end
@@ -2906,8 +3006,63 @@ function GAME.commit(auto)
         GAME.totalSurge = GAME.totalSurge + surge
 
         if GAME.DPlock then attack = min(attack, URM and oldAllyHP * 2.6 or oldAllyHP * 4) end
+        if M.EX == 0 then GAME.addXP(attack + xp) end
+        -- Garbage cancelling
+        if GAME.dmgGarbage > 0 or GAME.dmgWarning > 0 then
+            cancel = attack
+            if GAME.dmgGarbage > 0 then
+                attack = attack - GAME.dmgGarbage
+                GAME.dmgGarbage = GAME.dmgGarbage - cancel
+                if M.VL == 1 and cancel < GAME.dmgGarbage then
+                    vl_cancel = cancel > GAME.dmgGarbage and cancel - (math.abs(GAME.dmgGarbage - cancel)) or cancel
+                    GAME.dmgGarbage = GAME.dmgGarbage - cancel
+                end
+                if GAME.dmgGarbage < 0 and GAME.dmgWarning > 0 then
+                    GAME.dmgWarning = GAME.dmgWarning + GAME.dmgGarbage
+                end
+            else
+                attack = attack - GAME.dmgWarning
+                GAME.dmgWarning = GAME.dmgWarning - cancel
+                if M.VL == 1 and cancel < GAME.dmgWarning then
+                    vl_cancel =  cancel > GAME.dmgWarning and cancel - (math.abs(GAME.dmgWarning - cancel)) or cancel
+                    GAME.dmgWarning = GAME.dmgWarning - cancel
+                end
+            end
+            if GAME.dmgGarbage < 0 then GAME.dmgGarbage = 0 end
+            if GAME.dmgWarning < 0 then GAME.dmgWarning = 0 end
+        end
+
+
+        if (cancel > 0 or vl_cancel > 0) and #GAME.dmgGarbageQueue > 0 then
+            local garbagerecall = GAME.dmgGarbageQueue[1]
+            local leftover = 0
+            GAME.dmgGarbageQueue[1] = GAME.dmgGarbageQueue[1] - cancel 
+            cancel = cancel - garbagerecall
+            if M.VL == 1 and cancel <= 0 and vl_cancel > 0 then
+                garbagerecall = GAME.dmgGarbageQueue[1]
+                GAME.dmgGarbageQueue[1] = GAME.dmgGarbageQueue[1] - vl_cancel
+                if vl_cancel > GAME.dmgGarbageQueue[1] then leftover = leftover + math.abs(garbagerecall - vl_cancel) end
+                vl_cancel = vl_cancel - garbagerecall
+            end
+            if GAME.dmgGarbageQueue[1] <= 0 then
+                leftover = GAME.dmgGarbageQueue[1]
+                TABLE.remove(GAME.dmgGarbageQueue, 1)
+                while #GAME.dmgGarbageQueue > 0 and leftover > 0 do
+                    garbagerecall = GAME.dmgGarbageQueue[1]
+                    GAME.dmgGarbageQueue[1] = GAME.dmgGarbageQueue[1] - leftover
+                    leftover = leftover - garbagerecall
+                end
+            end
+        end
+        if attack < 0 then attack = 0 end
+        if cancel > 0 then
+            SFX.play('offset')
+        end
+        if attack > 0 and cancel > 0 then
+            SFX.play('counter')
+        end
         if attack > 0 then GAME.addHeight(attack * GAME.attackMul, false, oldAllyHP > 0) end
-        GAME.addXP(attack + xp)
+        if M.EX > 0 then GAME.addXP(attack + xp) end
 
         -- rMS little shuffle
         --if M.MS == 2 then
@@ -3094,7 +3249,25 @@ function GAME.commit(auto)
         --    GAME.dmgWrong = GAME.dmgWrong + (MATH.abs(#hand - #list))
         --end
 
-        GAME.takeDamage(max((GAME.dmgWrong + GAME.dmgWrongExtra) * GAME.dmgMul, 1), 'wrong')
+        if GAME.dmgGarbage <= 0 then
+            GAME.takeDamage(max((GAME.dmgWrong + GAME.dmgWrongExtra) * GAME.dmgMul, 1), 'wrong')
+        else
+            if GAME.dmgGarbage > 8 then
+                if M.EX < 1 then
+                    GAME.Garbageroll(8)
+                else
+                    GAME.takeDamage(8 * GAME.dmgMul, 'garbage')
+                    GAME.dmgGarbage = GAME.dmgGarbage - 8
+                end
+            else
+                if M.EX < 1 then
+                    GAME.Garbageroll(GAME.dmgGarbage)
+                else
+                    GAME.takeDamage(GAME.dmgGarbge * GAME.dmgMul, 'garbage')
+                    GAME.dmgGarbage = 0
+                end
+            end
+        end
         if not GAME.playing then return end
         GAME.dmgWrongExtra = GAME.dmgWrongExtra + .5
 
@@ -3205,6 +3378,7 @@ function GAME.start()
     GAME.questTime = 0
     GAME.floorTime = 0
     GAME.reviveTime = false
+    GAME.GarbageDelayTime = 0
     GAME.secTime = {}
 
     -- Rank
@@ -3234,6 +3408,11 @@ function GAME.start()
     GAME.cleanerQuest = MATH.random(-0.26 * MATH.abs(GAME.floor), 0)
     GAME.questFavor = 0 -- Initialized in GAME.upFloor()
     GAME.dmgHealMul = M.VL == 1 and 2 or 1
+    GAME.dmgGarbageQueue = M.AS == 2 and {1, 1, 1, 1, 1, 1, 1, 1, 1, 1} or M.IN == 2 and {1, 1, 1} or {}
+    GAME.dmgGarbageQueue_W = {}
+    GAME.dmgWarning = 0
+    GAME.dmgGarbage = M.IN == 2 and 3 or M.AS == 2 and 10 or 0
+    GAME.targetingFactor = 3
     GAME.dmgHeal = (M.DH == 2 and 1 or 2) * GAME.dmgHealMul
     GAME.dmgWrong = 1 + (M.EX > 0 and 1 or 0) - (M.DH == 2 and .5 or 0)
     GAME.dmgMul = 1 * (M.VL == 1 and 2 or (M.VL == 2 and URM) and 4 or M.VL == 2 and 3 or 1) * ((M.DH == 2 and URM) and .5 or M.DH == 2 and .75 or 1) 
@@ -3263,7 +3442,7 @@ function GAME.start()
     -- Player
     GAME.fullHealth = ((M.VL == 2 and URM) and 14) or M.VL == 2 and 16 or (M.DH == 2 and M.VL < 2 and 18) or 22
     GAME.startingHealth = 22
-    GAME.life = (M.DH == 2 and 10) or ((M.AS == 2 and M.DH < 2) and GAME.fullHealth - 10) or ((M.IN == 2 and not (M.AS == 2 or M.DH == 2)) and GAME.fullHealth - 3) or GAME.fullHealth
+    GAME.life = M.DH == 2 and 10 or GAME.fullHealth
     GAME.dmgTimer = GAME.dmgDelay
     GAME.chain = 0
     GAME.gigaspeed = false
@@ -3279,7 +3458,9 @@ function GAME.start()
     --GAME.shuffleMessiness = false
     GAME.comboClear = 0
     GAME.previousClear = ''
-    GAME.Clear = ''
+    GAME.SpinClear = ''
+    GAME.LineClear = ''
+    GAME.Clear = GAME.SpinClear .. GAME.LineClear
     GAME.SelectedCard = nil
     GAME.lastCard = ''
     GAME.woundTrigger = false
@@ -3434,7 +3615,7 @@ function GAME.clearResultStat()
     GAME.resIB:clear()
 end
 
----@param reason 'forfeit' | 'wrong' | 'time' | 'reset'
+---@param reason 'forfeit' | 'wrong' | 'time' | 'reset' | 'garbage'
 function GAME.finish(reason)
     SCN.scenes.tower.widgetList.help:setVisible(not GAME.zenithTraveler)
     SCN.scenes.tower.widgetList.help2:setVisible(not GAME.zenithTraveler)
@@ -3444,7 +3625,7 @@ function GAME.finish(reason)
 
     SFX.play(
         reason == 'forfeit' and 'detonated' or
-        reason == 'wrong' and 'topout' or
+        (reason == 'wrong' or reason == 'garbage') and 'topout' or
         reason == 'time' and 'losestock' or
         'shatter', .8
     )
@@ -4096,6 +4277,11 @@ function GAME.update(dt)
     GAME.questTime = GAME.questTime + dt
     GAME.combotime = GAME.combotime + dt
     GAME.floorTime = GAME.floorTime + dt
+    if GAME.dmgGarbage > 0 then
+        GAME.GarbageDelayTime = (GAME.GarbageDelayTime + dt) % .166
+    else
+        GAME.GarbageDelayTime = 0
+    end
     if M.GV > 0 and not GAME.gravTimer then
         GAME.gravTimer = GAME.gravDelay
     end
@@ -4211,6 +4397,17 @@ function GAME.update(dt)
                     if GAME.comboStr == 'EXVL' or GAME.floor >= 8 then SFX.play('btb_break') end
                 end
             end
+        end
+    end
+
+    -- Targeting Factor
+    GAME.targetingFactor = GAME.targetingFactor + (dt / 2600)
+
+    -- Garbage Timer
+    if #GAME.dmgGarbageQueue_W > 0 then
+        GAME.GarbageDelayTime = GAME.dmgCycle - dt
+        if GAME.GarbageDelayTime == 0 then
+            GAME.converttoGarbage(GAME.dmgGarbageQueue_W[1])
         end
     end
 

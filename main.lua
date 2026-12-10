@@ -577,6 +577,16 @@ TEXTS = { -- Font size can only be 30 and 50 here !!!
     chain2     = GC.newText(FONT.get(50, 'led')),
     b2b        = GC.newText(FONT.get(30), "B2B x "),
     spike      = GC.newText(FONT.get(50)),
+    hyperspeed_r = GC.newText(FONT.get(50), {
+        COLOR.dR, "H", COLOR.R, "Y", COLOR.lR, "P",
+        COLOR.L, "E", COLOR.lR, "R", COLOR.R, "S",
+        COLOR.dR, "P", COLOR.D, "E", COLOR.dR, "E", COLOR.R, "D",
+    }),
+    gigaspeed_r = GC.newText(FONT.get(50), {
+        COLOR.R, "G", COLOR.lR, "I", COLOR.lW, "G",
+        COLOR.W, "A", COLOR.lW, "S", COLOR.lR, "P",
+        COLOR.R, "E", COLOR.dR, "E", COLOR.dW, "D",
+    }),
     gigaspeed  = GC.newText(FONT.get(50), {
         COLOR.dR, "H", COLOR.dO, "Y", COLOR.dY, "P",
         COLOR.dK, "E", COLOR.dG, "R", COLOR.dJ, "S",
@@ -1336,6 +1346,14 @@ function Task_MusicEnd(manual)
             BgmNeedStop = outroStart + 8 * 60 / D.bpm
         end
     elseif BgmPlaying == 'fomg' then
+        if BGM.tell() > D.loop[1] then
+            outroStart = D.loop[2]
+            BgmNeedStop = outroStart + 13 * 60 / D.bpm
+        else
+            outroStart = D.loop[2] + 16 * 60 / D.bpm
+            BgmNeedStop = outroStart + 8 * 60 / D.bpm
+        end
+    elseif BgmPlaying == 'fomgr' then
         if BGM.tell() > D.loop[1] then
             outroStart = D.loop[2]
             BgmNeedStop = outroStart + 13 * 60 / D.bpm

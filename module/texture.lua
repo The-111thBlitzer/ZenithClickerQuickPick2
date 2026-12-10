@@ -600,6 +600,16 @@ TEXTS = { -- Font size can only be 30 and 50 here !!!
     chain2     = GC.newText(FONT.get(50, 'led')),
     b2b        = GC.newText(FONT.get(30), "B2B x "),
     spike      = GC.newText(FONT.get(50)),
+    hyperspeed_r = GC.newText(FONT.get(50), {
+        COLOR.dR, "H", COLOR.R, "Y", COLOR.lR, "P",
+        COLOR.L, "E", COLOR.lR, "R", COLOR.R, "S",
+        COLOR.dR, "P", COLOR.D, "E", COLOR.dR, "E", COLOR.R, "D",
+    }),
+    gigaspeed_r = GC.newText(FONT.get(50), {
+        COLOR.R, "G", COLOR.lR, "I", COLOR.lW, "G",
+        COLOR.W, "A", COLOR.lW, "S", COLOR.lR, "P",
+        COLOR.R, "E", COLOR.dR, "E", COLOR.dW, "D",
+    }),
     gigaspeed  = GC.newText(FONT.get(50), {
         COLOR.dR, "H", COLOR.dO, "Y", COLOR.dY, "P",
         COLOR.dK, "E", COLOR.dG, "R", COLOR.dJ, "S",

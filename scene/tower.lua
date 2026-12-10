@@ -939,11 +939,19 @@ function scene.overDraw()
             gc_setColor(.26, .26, .26)
             if GigaSpeed.isTera then
                 for p = -10, 10, 3 do
-                    gc_mDraw(TEXTS.teraspeed, 800 + (GigaSpeed.textTimer + p * .01) ^ 5 * 2600, 355, 0, 2.6)
+                    if GAME.comboZP >= 2.6 or URM then
+                        gc_mDraw(TEXTS.gigaspeed_r, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 355, 0, 2.6)
+                    else
+                        gc_mDraw(TEXTS.teraspeed, 800 + (GigaSpeed.textTimer + p * .01) ^ 5 * 2600, 355, 0, 2.6)
+                    end
                 end
             else
                 for p = -10, 10, 3 do
-                    gc_mDraw(TEXTS.gigaspeed, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 395, 0, 1.6)
+                    if GAME.comboZP >= 2.6 or URM then
+                        gc_mDraw(TEXTS.hyperspeed_r, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 395, 0, 1.6)
+                    else
+                        gc_mDraw(TEXTS.gigaspeed, 800 + (GigaSpeed.textTimer + p * .012) ^ 5 * 2600, 395, 0, 1.6)
+                    end
                 end
             end
             gc_setBlendMode('alpha')
@@ -964,6 +972,11 @@ function scene.overDraw()
             gc_pop()
         end
 
+        -- Altitude Counter
+        --if GAME.AltCounter > 0 and GAME.AltTimer > 0 then
+           -- incomplete 
+        --end
+
         -- Health Bar
         local safeHP = GAME.playing and max(GAME.dmgWrong + GAME.dmgWrongExtra, GAME.dmgTime)*GAME.dmgMul or 0
         if M.DP == 0 then
@@ -976,6 +989,10 @@ function scene.overDraw()
                 gc_mRect('fill', 800, 440 + 2, 1540 * GAME.dmgWrong*GAME.dmgMul / GAME.startingHealth, 3)
                 gc_setColor(1, 0, 0, .626)
                 gc_mRect('fill', 800, 440 + 2, 1540 * (GAME.dmgWrong + GAME.dmgWrongExtra)*GAME.dmgMul / GAME.startingHealth, 2)
+                gc_setColor(1, 0, 0, .626)
+                gc_mRect('fill', 800, 440 + 2, 1540 * GAME.dmgGarbage*GAME.dmgMul / GAME.startingHealth, 2)
+                gc_setColor(1, .26, 0, .626)
+                gc_mRect('fill', 800, 440 + 2, 1540 * (GAME.dmgWarning + GAME.dmgGarbage)*GAME.dmgMul / GAME.startingHealth, 2)
             end
         else
             local onAlly = GAME.onAlly
@@ -1020,20 +1037,40 @@ function scene.overDraw()
             -- Last quest cleared
             if M.AS >= 1 then
                 local pclr = GAME.previousClear
-                local clr = GAME.Clear
-                local s = GAME.SelectedCard
+                local sclr = GAME.SpinClear
+                local lclr = GAME.LineClear
+                local s = GAME.lastCard
                 if not GAME.woundTrigger then
-                    gc_setColor(COLOR.L)
+                    FONT.set(26)
+                    if s == 'EX' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.dO, sclr, 215, 275, 260, 'center')
+                    elseif s == 'NH' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.M, sclr, 215, 275, 260, 'center')
+                    elseif s == 'MS' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.O, sclr, 215, 275, 260, 'center')
+                    elseif s == 'GV' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.Y, sclr, 215, 275, 260, 'center')
+                    elseif s == 'VL' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.R, sclr, 215, 275, 260, 'center')
+                    elseif s == 'DH' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.lB, sclr, 215, 275, 260, 'center')
+                    elseif s == 'IN' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.P, sclr, 215, 275, 260, 'center')
+                    elseif s == 'AS' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.lG, sclr, 215, 275, 260, 'center')
+                    elseif s == 'DP' then
+                        gc_strokePrint('full', 2, COLOR.D, COLOR.lM, sclr, 215, 275, 260, 'center')
+                    end
                     FONT.set(50)
-                    GC.mStr(clr, 205, 275)
+                    gc_strokePrint('full', 2, COLOR.D, COLOR.L, lclr, 205, 295, 260, 'center')
                 else
-                    gc_setColor(COLOR.R)
+                    gc_strokePrint('full', 2, COLOR.D, COLOR.R, sclr, 215, 275, 260, 'center')
                     FONT.set(50)
-                    GC.mStr(clr, 205, 275)
+                    gc_strokePrint('full', 2, COLOR.D, COLOR.R, lclr, 205, 295, 260, 'center')
                 end
             end
 
-            if GAME.chain >= 1 and M.DH < 2 or (GAME.chain >= 1 and M.DH == 2 and M.AS == 2) then
+            if M.DH < 2 or ( M.DH == 2 and M.AS == 2) then
                 -- Chain Counter
                 local c = GAME.chain - 3
                 local _t = GAME.questTime
@@ -1131,6 +1168,23 @@ function scene.overDraw()
                         gc_setColor(COLOR.L)
                         gc_draw(chain, 326, 268, 0, k * bk)
                     end
+                end
+                if GAME.SurgeBreak_count > 0 then
+                    local x = GAME.questTime <= 1.57 and (math.sin(GAME.questTime * 3.14) + 1) or 0
+                    k = clampInterpolate(6, .7, 26, 2, GAME.SurgeBreak_count)
+                    if M.AS < 2 then
+                        gc_setColor(COLOR.L)
+                        gc_strokeDraw('full', k * 2, surgechain, 326, 268, 0, k * x, nil, surgechain:getWidth() / 2, surgechain:getHeight() / 2)
+                        gc_setColor(COLOR.D)
+                        gc_mDraw(surgechain, 326, 268, 0, k * x)
+                    else
+                        gc_draw(WoundPS, 326, 268)
+                        gc_setColor(COLOR.L)
+                        gc_strokeDraw('full', k * 2, chain, 326, 268, 0, k * x, nil, chain:getWidth() / 2, chain:getHeight() / 2)
+                        gc_setColor(COLOR.D)
+                        gc_mDraw(chain, 326, 268, 0, k * x)
+                    end
+
                 end
             elseif GAME.comboStr == 'VLrGV' then
                 GC.mStr(floor(GAME.achv_altFromSurge) .. "m", 326, 240)

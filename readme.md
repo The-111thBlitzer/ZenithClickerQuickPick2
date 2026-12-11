@@ -50,7 +50,8 @@ Each mod creates a unique experience by twisting the rules, but also increases t
 - Cards are deactivated after failure.
 - All actions happen on button **release** instead of button press.
 - AS keyboard hints are not shown (if enabled).
-- Healing reduces xp gain
+- Healing and cancelling reduces xp gain
+- Garbage now enters instantaneously rather then being rolled in
 
 ### No Hold (`NH`)
 
@@ -109,6 +110,7 @@ Make sure you've discovered most contents before reading this section!
 
 - Quest hints take longer to appear.
 - Activating a correct card for the first time no longer gives +1 XP.
+- Clearing a Single does not send 1 attack
 
 ### The Tyrant (`rEX`)
 
@@ -153,7 +155,7 @@ Make sure you've discovered most contents before reading this section!
 ### The Exile (`rIN`)
 
 - **Has ALL the effects of Invisible, plus...**
-- Start the game with 3 less HP
+- Start the game with 3 garbage lines
 - Quest hints are **not shown** at all, neither will the cards either!
 - The 1st quest **fade away** after a short time, faster as you reach higher floors. (but reappear if you make a wrong commit)
 - The 2nd and 3rd quests also fade away but slower (4x & 9x without DP, 2x & 9x with DP).
@@ -174,7 +176,7 @@ Make sure you've discovered most contents before reading this section!
 ### The Warlock (`rAS`)
 
 - **Has ALL the effects of All-Spin, plus...**
-- Start the game with 10 less HP
+- Start the game with 10 garbage lines
 - SPINs are faster than normal.
 - Wounds flip **four cards** instead of two.
 - SPINs and wrong commits will **not remove Burns**, and they aren't removed over time!

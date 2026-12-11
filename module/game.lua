@@ -1006,7 +1006,7 @@ end
 
 function GAME.converttoGarbage(garbage)
     GAME.dmgWarning = GAME.dmgWarning - garbage
-    GAME.dmgGarbage = GAME.dmgGarbge + garbage
+    GAME.dmgGarbage = GAME.dmgGarbage + garbage
     SFX.play(
         garbage <= 2 and 'damage_small' or
         garbage < 6 and 'damage_medium' or
@@ -3266,7 +3266,7 @@ function GAME.commit(auto)
                 if M.EX < 1 then
                     GAME.Garbageroll(GAME.dmgGarbage)
                 else
-                    GAME.takeDamage(GAME.dmgGarbge * GAME.dmgMul, 'garbage')
+                    GAME.takeDamage(GAME.dmgGarbage * GAME.dmgMul, 'garbage')
                     GAME.dmgGarbage = 0
                 end
             end
@@ -3428,7 +3428,7 @@ function GAME.start()
         {dmg = 1, time = 0, added = false}
     } or {}
     GAME.dmgWarning = 0
-    GAME.dmgGarbage = M.AS == 2 and 10 or M.IN == 2 and 3 or 0
+    GAME.dmgGarbage = (M.AS == 2 and 10) or (M.IN == 2 and 3) or 0
     GAME.targetingFactor = 3
     GAME.dmgWrong = 1 + (M.EX > 0 and 1 or 0) - (M.DH == 2 and .5 or 0)
     GAME.dmgMul = 1 * (M.VL == 1 and 2 or (M.VL == 2 and URM) and 4 or M.VL == 2 and 3 or 1) * ((M.DH == 2 and URM) and .5 or M.DH == 2 and .75 or 1) 
@@ -4300,7 +4300,7 @@ function GAME.update(dt)
     local random = math.random(0, 1.05)
     if GAME.targetingFactor * random > 1 and GAME.time > 10 then
         if MATH.roll(.00125 * GAME.targetingFactor * random) then
-            if MATH.roll(.25 + (.5 / GAME.floor)) then
+            if MATH.roll(.25 + (.15 / GAME.floor)) then
                 GAME.receiveGarbage((math.floor(1 + M.EX > 0 and 1 or 0) * GAME.dmgMul))
                 GAME.targetingFactor = GAME.targetingFactor - .2
             else
@@ -4312,13 +4312,23 @@ function GAME.update(dt)
 
 
     -- Garbage Timers
+    local n = 1
     if #GAME.dmgGarbageQueue > 0 then
-        local n = 1
-        GAME.dmgGarbageQueue[n].time = GAME.dmgGarbageQueue[n].time - dt
-        if GAME.dmgGarbageQueue[n].time <= 0 and GAME.dmgGarbageQueue[n].added then
-            GAME.converttoGarbage(GAME.dmgGarbageQueue[n].dmg)
-            GAME.dmgGarbageQueue[n].added = false
-            n = n + 1
+        if n == 0 then
+            n = 1
+        end
+        if GAME.dmgGarbageQueue[n].time > 0 and not GAME.dmgGarbageQueue[n].added then
+            GAME.dmgGarbageQueue[n].time = GAME.dmgGarbageQueue[n].time - dt
+        else
+            if GAME.dmgGarbageQueue[n].added then
+                GAME.converttoGarbage(GAME.dmgGarbageQueue[n].dmg)
+                GAME.dmgGarbageQueue[n].added = false
+            end
+            if n <= #GAME.dmgGarbageQueue then
+                n = n + 1
+            else
+                n = 0
+            end
         end 
     end
 
